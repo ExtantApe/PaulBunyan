@@ -112,10 +112,10 @@ public final class PaulBunyan extends JavaPlugin {
     @Override
     public void onDisable() {
         if (digSpeed != null) digSpeed.clearAll(getServer().getOnlinePlayers());
-        if (perks != null) perks.clear();
         if (wedges != null) wedges.returnAll();
         if (axes != null) axes.unregisterRecipes();
         if (feller != null) feller.finishAll();
+        if (perks != null) perks.clear();
         if (regrowth != null) regrowth.flush();
     }
 
