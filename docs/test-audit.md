@@ -2,6 +2,12 @@
 
 Kept by this repo's owning session (Minecraft: Plugins Lead), per `~/Code/CLAUDE.md`, "Test self-audits". Newest first.
 
+## 2026-12-02: status check at 0.10.0 (docs only)
+
+- **fall-danger `max` hurts, `off` doesn't, per world and in creative:** live on 26.3, 11 of 11. The `max` checks (a bot dies under the trunk, a log at the feet deals 4) show that bots on 26.3 can be hurt, so the `off` and "nobody gets hurt" checks in the same run aren't passing just because the bots can't take damage.
+- **Gap found: the Prism hook is untested.** The suite's Prism section never gets Prism started, because Prism 4.5 needs NBT-API and `fetch-jars.mjs` doesn't download it (server log: `Unknown/missing dependency plugins: [NBTAPI]`). Both Prism checks fail on 26.3. Not fixed here; adding NBT-API to `fetch-jars.mjs` and running the section is the next step.
+- **Flaky on 26.3:** a 2x2 spruce with one corner on stone got no sapling, a balanced tree facing north didn't fall, and one regrowth oak didn't grow. All three passed when replant, felling and regrowth were rerun (65 of 65). Left as they are; worth watching.
+
 ## 2026-11-14: regrowth (0.4.0)
 
 What regrowth promises, and what proves it. "Unit" is `src/test`; "live" is the `regrowth` section of `test/suite.mjs` on Paper 26.1.2, with an in-game day shortened to 5 seconds.

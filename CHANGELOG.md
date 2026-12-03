@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+
+- README status brought up to date. It said 109 unit tests; there are 132. It now says a live server runs `fall-danger: max` (since 2026-11-24), and that the Prism hook has never been checked: the suite's Prism checks fail because Prism needs NBT-API, which the test jars leave out. Docs only, no code changed. Tested: `./gradlew clean build` (132 unit tests) and the full bot suite on throwaway Paper 26.3 (352 of 357; the replant, felling and regrowth sections rerun 65 of 65; the 2 Prism checks fail as described) and 26.1.2 (368 checks passed and none failed when the run was stopped short of the end). Not tested: the rest of the 26.1.2 run, 26.2, Prism, a real game client.
 
 ## 0.10.0
 
