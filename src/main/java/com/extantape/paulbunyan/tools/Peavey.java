@@ -84,6 +84,11 @@ public final class Peavey implements Listener {
             p.sendActionBar(Component.text("It would roll off a drop.", NamedTextColor.YELLOW));
             return;
         }
+        String dropWhy = blockedDrop(p, section, d[0], drop, d[1]);
+        if (dropWhy != null) {
+            p.sendActionBar(Component.text(dropWhy, NamedTextColor.YELLOW));
+            return;
+        }
         move(p, section, d[0], -drop, d[1]);
         p.damageItemStack(EquipmentSlot.HAND, 1);
         Block first = section.getFirst();
@@ -95,8 +100,22 @@ public final class Peavey implements Listener {
         for (Block b : section) {
             Block to = b.getRelative(dx, 0, dz);
             if (!to.isReplaceable() || to.isLiquid()) return "Something's in the way.";
-            if (!feller.protection().mayBreak(p, b) || !feller.protection().mayBreak(p, to)) return "That's in a claim or a protected spot.";
+            if (!feller.protection().mayBreak(p, b) || !feller.protection().mayBuild(p.getUniqueId(), to)) return "That's in a claim or a protected spot.";
             for (var e : to.getWorld().getNearbyEntities(BoundingBox.of(to), e -> e instanceof LivingEntity)) return "Someone's in the way.";
+        }
+        return null;
+    }
+
+    /** Checks build protection at the landing block and entities along the fall when rolling off a step. */
+    private String blockedDrop(Player p, List<Block> section, int dx, int drop, int dz) {
+        if (drop == 0) return null;
+        for (Block b : section) {
+            Block dest = b.getRelative(dx, -drop, dz);
+            if (!feller.protection().mayBuild(p.getUniqueId(), dest)) return "That's in a claim or a protected spot.";
+            for (int dy = 1; dy <= drop; dy++) {
+                Block path = b.getRelative(dx, -dy, dz);
+                for (var e : path.getWorld().getNearbyEntities(BoundingBox.of(path), e -> e instanceof LivingEntity)) return "Someone's in the way.";
+            }
         }
         return null;
     }
