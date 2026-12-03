@@ -70,6 +70,7 @@ public final class Feller {
     private final Set<String> busy = new HashSet<>();
     private final Map<UUID, Long> fallGrace = new HashMap<>();
     private final Map<UUID, Active> active = new HashMap<>();
+    private final List<Runnable> pendingAfterFall = new ArrayList<>();
     /** Landed fall journals still kept, and where their landed blocks are. */
     private final Map<UUID, Journal.Entry> landed = new HashMap<>();
     private final Map<String, UUID> landedAt = new HashMap<>();
@@ -226,6 +227,10 @@ public final class Feller {
         com.extantape.paulbunyan.tools.AxeKind kind = axeKind(axe);
         int warning = settings.warningTicks();
         if (warning > 0) creak(world, cutAt, warning);
+        Runnable returnWedges = () -> {
+            for (Runnable r : afterFall) r.run();
+        };
+        if (!afterFall.isEmpty()) pendingAfterFall.add(returnWedges);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             boolean started = false;
             try {
@@ -234,7 +239,7 @@ public final class Feller {
                 plugin.getLogger().log(Level.SEVERE, "A fall failed part-way through starting", e);
             } finally {
                 if (!started) for (Pos p : tree.logs()) busy.remove(key(world, p));
-                for (Runnable r : afterFall) r.run();
+                if (afterFall.isEmpty() || pendingAfterFall.remove(returnWedges)) returnWedges.run();
             }
         }, Math.max(1, warning));
         return Outcome.FELLS;
@@ -757,6 +762,10 @@ public final class Feller {
     /** Lands every fall still in the air, at once. Called when the plugin stops. */
     public void finishAll() {
         for (Active a : List.copyOf(active.values())) land(a);
+        for (Runnable r : List.copyOf(pendingAfterFall)) {
+            pendingAfterFall.remove(r);
+            r.run();
+        }
     }
 
     public int activeFalls() {
