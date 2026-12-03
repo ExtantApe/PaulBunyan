@@ -343,7 +343,8 @@ public final class Feller {
             logs.add(new Journal.Log(p, data.getAsString(), to, tipped(data, dir).getAsString()));
         }
         // A sapling only goes in when the tree was cut at the ground. A stump left behind grows back by itself (see Regrowth).
-        boolean ground = groundCut(world, tree);
+        List<Pos> stumpTops = stumpTops(world, tree, chopped);
+        boolean ground = stumpTops.isEmpty() && groundCut(world, tree);
         String sproutSapling = sapling(world, tree);
         String sapling = ground ? sproutSapling : null;
         UUID id = UUID.randomUUID();
@@ -382,7 +383,7 @@ public final class Feller {
         world.playSound(Sound.sound(Key.key("block.wood.break"), Sound.Source.BLOCK, 1.2f, 0.55f), stump.x() + 0.5, stump.y() + 1, stump.z() + 0.5);
         world.playSound(Sound.sound(Key.key("block.grass.break"), Sound.Source.BLOCK, 0.8f, 0.7f), stump.x() + 0.5, stump.y() + 3, stump.z() + 0.5);
 
-        if (!ground) stumpLeft(world, tree);
+        if (!ground && !stumpTops.isEmpty()) regrowth.stumpLeft(world, tree.species(), stumpTops);
         if (kind != null && kind.head() == com.extantape.paulbunyan.tools.Head.LAPIS && perks != null) perks.experience(world, stump, tree.logs().size());
         Active a = new Active(entry, world, plan, animation, leafDrops, tree.species(), sproutSapling, kind);
         active.put(id, a);
@@ -398,14 +399,22 @@ public final class Feller {
         return true;
     }
 
-    /** A high cut left logs standing: tell regrowth, with the top log of each trunk column that's still there. */
-    private void stumpLeft(World world, Tree tree) {
-        List<Pos> tops = new ArrayList<>();
+    /** The top standing log of each trunk column left under the cut, including a diagonal step below the cut block. */
+    private List<Pos> stumpTops(World world, Tree tree, Pos chopped) {
+        Set<Pos> tops = new java.util.LinkedHashSet<>();
         for (Pos p : tree.base()) {
             Pos below = p.below();
-            if (Species.ofLog(block(world, below).getType().name()) == tree.species()) tops.add(below);
+            Block b = block(world, below);
+            if (Species.ofLog(b.getType().name()) == tree.species() && !placed.isPlaced(b) && !fallen.has(b)) tops.add(below);
         }
-        regrowth.stumpLeft(world, tree.species(), tops);
+        if (tops.isEmpty()) {
+            for (Pos n : chopped.around()) {
+                if (n.y() != chopped.y() - 1) continue;
+                Block b = block(world, n);
+                if (Species.ofLog(b.getType().name()) == tree.species() && !placed.isPlaced(b) && !fallen.has(b)) tops.add(n);
+            }
+        }
+        return new ArrayList<>(tops);
     }
 
     /** The cut was at the bottom of the trunk: nothing of the tree's own wood is left under it. */
