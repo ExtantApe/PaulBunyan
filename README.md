@@ -126,6 +126,26 @@ What can still go wrong after a crash, rarely:
 - In items mode, and for logs that went to the player, the plugin can't see whether the items survived the crash, so it doesn't redo them. Those can be lost if the crash came within a few minutes of the fall.
 - Leaf drops aren't journaled. A crash mid-fall can lose them.
 
+## Works with
+
+**Requires**
+
+Requires nothing else.
+
+**Works with**
+
+None of these are needed for PaulBunyan to work.
+
+- **GriefPrevention**: is checked for claims.
+- **CoreProtect**: records the fells.
+- **Prism**: records the fells. Written for 4.4 and up, seen working on 4.5.
+- **GSit**: players can sit only on logs lying on their side.
+- **Rewild**: keeps the saplings PaulBunyan plants and the trees that grow from stumps.
+
+**Required by**
+
+Nothing requires it.
+
 ## Install
 
 1. Put `PaulBunyan-<version>.jar` in `plugins/`.
