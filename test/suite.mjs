@@ -25,9 +25,10 @@ const Y = -60 // the flat world's grass is at -61
 // PaulBunyan asks the plugins in ask-plugins with a test break, so a tree reaching into a gate's zone doesn't fall.
 const waycaveJar = process.env.PB_TEST_WAYCAVE_JAR
 const prismJar = process.env.PB_TEST_JARS && path.join(process.env.PB_TEST_JARS, 'Prism.jar')
-const prism = MC === '26.3' && existsSync(prismJar) // fetch-jars.mjs gets the Prism build listed for 26.3
+const nbtApiJar = process.env.PB_TEST_JARS && path.join(process.env.PB_TEST_JARS, 'NBT-API.jar') // Prism needs it to start
+const prism = MC === '26.3' && existsSync(prismJar) && existsSync(nbtApiJar) // fetch-jars.mjs gets the builds listed for 26.3
 const dir = freshServer('suite-' + MC, { paper: jar(`paper-${MC}.jar`),
-  plugins: [jar('ViaVersion.jar'), jar('ViaBackwards.jar'), jar('GriefPrevention.jar'), jar('CoreProtect.jar'), ...(prism ? [prismJar] : []), ...(waycaveJar ? [waycaveJar] : [])] })
+  plugins: [jar('ViaVersion.jar'), jar('ViaBackwards.jar'), jar('GriefPrevention.jar'), jar('CoreProtect.jar'), ...(prism ? [nbtApiJar, prismJar] : []), ...(waycaveJar ? [waycaveJar] : [])] })
 // An in-game day is 100 ticks (5 s) here, so regrowth takes seconds. Only the regrowth section turns stumps on.
 const s = new Server({ dir, jvm: ['-Dpaulbunyan.test.day-ticks=100'] })
 const cfgFile = path.join(dir, 'plugins/PaulBunyan/config.yml')
@@ -1128,7 +1129,7 @@ if (want('danger')) {
 // ---------- Prism ----------
 if (want('prism')) {
   section('Prism')
-  if (!prism) console.log('  skip Prism: it is not installed (run test/fetch-jars.mjs)')
+  if (!prism) console.log(MC === '26.3' ? '  skip Prism: Prism or NBT-API is missing (run test/fetch-jars.mjs)' : '  skip Prism: it runs on 26.3 only')
   else {
     check('PaulBunyan found Prism and records in it', s.all.some(l => /Recording in Prism too/.test(l)))
     await s.ask('op Chopper', 300)
@@ -1142,7 +1143,7 @@ if (want('prism')) {
     me.chat('/prism lookup a:block-break r:40 since:10m')
     await sleep(4000)
     const out = me.chatLog.join('\n')
-    const broke = (out.match(/oak_log/gi) || []).length
+    const broke = (out.match(/oak[ _]log/gi) || []).length // Prism 4.5 writes "Oak Log x4"
     check('Prism lookup shows the fall\'s logs broken by the chopping bot', /Chopper/.test(out) && broke >= 1, out.slice(0, 800))
     await release(p)
   }
