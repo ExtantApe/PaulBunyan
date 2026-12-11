@@ -613,6 +613,11 @@ if (want('tools')) {
 }
 if (want('moretools')) {
   section('Wedge, crosscut saw and peavey')
+  async function heldDamage() {
+    const out = (await s.ask('data get entity Chopper SelectedItem', 500)).join(' ')
+    if (!out.includes('minecraft:trial_key')) return NaN
+    return Number(out.match(/"minecraft:damage"\s*:\s*(\d+)/)?.[1] ?? 0)
+  }
   const giveTool = async (b, name, tool) => {
     await s.ask(`clear ${name}`, 200)
     await s.ask(`paulbunyan give ${name} tool ${tool}`, 400)
@@ -678,7 +683,32 @@ if (want('moretools')) {
       await sleep(800)
       const cut = before - lyingEast(bx, by, p.Z).length
       check('saw alone: three seconds sawing cuts through a section of two to five logs', cut >= 2 && cut <= 5, `${cut} of ${before} cut`)
-      check('saw alone: the saw is still in hand, worn', me.heldItem?.name === 'trial_key')
+      const damage = await heldDamage()
+      check('sawSurvivalWearMatchesLogsCut', cut > 0 && damage === cut, `${damage} damage for ${cut} logs`)
+    }
+    await release(p)
+  }
+  // A worn saw should be able to spend its final use on a fallen log.
+  {
+    const p = await plot()
+    const g = await fellBirch(p, 'last saw use')
+    if (g) {
+      const { x: bx, y: by, z: bz } = g.base.position
+      await axe()
+      await chop(me, g.base)
+      await waitFall()
+      const target = new Vec3(bx + 3, by, bz)
+      const before = lyingEast(bx, by, bz).length
+      await giveTool(me, 'Chopper', 'crosscut_saw')
+      await s.ask('item modify entity Chopper weapon.mainhand {function:"minecraft:set_damage",damage:0.0039}', 400)
+      check('sawHasOneUseLeft', await heldDamage() === 249)
+      await aim('Chopper', bx - 0.5, by, bz + 0.5, target)
+      me.activateItem()
+      await sleep(3600)
+      me.deactivateItem()
+      await sleep(800)
+      check('sawSpendsItsFinalUse', lyingEast(bx, by, bz).length === before - 1
+        && !me.inventory.items().some(item => item.name === 'trial_key'))
     }
     await release(p)
   }
@@ -699,6 +729,8 @@ if (want('moretools')) {
       await waitFall()
       const down = blocksNear(me, 'birch_log', p.c, 30).filter(v => v.y === by && v.x !== bx).length
       check('saw a standing tree: sawing twice fells it', down >= g.t.logs - 2, `${down} logs lying`)
+      const damage = await heldDamage()
+      check('sawStandingWearMatchesLogsCut', damage === g.t.logs, `${damage} damage for ${g.t.logs} logs`)
     }
     await release(p)
   }
@@ -747,6 +779,18 @@ if (want('moretools')) {
       await sleep(800)
       const rolled = blocksNear(me, 'birch_log', p.c, 30).filter(v => v.y === by && v.z === p.Z + 1).map(v => v.x)
       check('peavey: the section rolls one block south, away from the bot', rolled.length >= 2 && rolled.length <= 5 && rolled.includes(bx + 3), `rolled ${rolled.join(',')} of ${before.join(',')}`)
+      check('peaveySurvivalWearIsOnePerRoll', await heldDamage() === 1)
+      await s.ask('gamemode creative Chopper', 300)
+      try {
+        const target = new Vec3(bx + 3, by, p.Z + 1)
+        await aim('Chopper', bx + 3.5, by, p.Z - 0.5, target)
+        await me.activateBlock(me.blockAt(target), new Vec3(0, 0, -1))
+        await sleep(800)
+        check('peaveyCreativeRollDoesNotWearTool',
+          me.blockAt(target.offset(0, 0, 1))?.name === 'birch_log' && await heldDamage() === 1)
+      } finally {
+        await s.ask('gamemode survival Chopper', 300)
+      }
     }
     await release(p)
   }
@@ -1146,12 +1190,16 @@ if (want('prism')) {
 }
 
 // ---------- mid-fall ----------
-async function midFall(label, interrupt) {
+async function midFall(label, interrupt, head = null) {
   await config({ 'fall-ticks': 160 })
   const p = await plot()
   const g = await grow(p, 'jungle_tree', 'jungle_log')
   await s.ask('save-all flush', 1500)
-  await axe()
+  if (head === null) await axe()
+  else {
+    await s.ask(`paulbunyan give Chopper oak ${head}`, 400)
+    await me.equip(me.inventory.items().find(i => i.name === 'iron_axe'), 'hand')
+  }
   await chop(me, g.base)
   await sleep(1500)
   await interrupt(p)
@@ -1172,6 +1220,29 @@ async function reconnect() {
 }
 if (want('midfall')) {
   section('Interrupted falls')
+  if (PHYSICS) {
+    await config({ 'warning-ticks': 60 })
+    const p = await plot()
+    const g = await grow(p, 'birch', 'birch_log')
+    if (check('pendingWedgeShutdownStartsWithATree', g.ok && g.t.falls)) {
+      const { x, y, z } = g.base.position
+      await s.ask('paulbunyan give Chopper tool small_wedge', 400)
+      await me.equip(me.inventory.items().find(i => i.name === 'trial_key'), 'hand')
+      await me.activateBlock(me.blockAt(new Vec3(x, y + 1, z)), new Vec3(-1, 0, 0))
+      check('pendingWedgeShutdownStartsWithAWedgeSet',
+        await until(() => !me.inventory.items().some(i => i.name === 'trial_key'), 1500))
+      await axe()
+      await chop(me, g.base)
+      await s.stop()
+      await s.start()
+      await reconnect()
+      await until(() => me.blockAt(new Vec3(x, y - 1, z)) !== null, 10000)
+      const countWedges = () => (inv(me).trial_key || 0) + (itemsNear(me, p.c, 10).trial_key || 0)
+      check('pendingWedgeShutdownReturnsOneWedge', await until(() => countWedges() === 1, 5000), countWedges())
+    }
+    await release(p)
+    await config()
+  }
   await midFall('chunk unloaded mid-fall', async p => {
     await release(p)
     await s.ask(`tp Chopper ${p.X + 3000} ${Y} ${p.Z}`, 500)
@@ -1182,6 +1253,15 @@ if (want('midfall')) {
   await midFall('server stopped mid-fall', async () => {
     await s.stop(); await s.start(); await reconnect()
   })
+  await midFall('glowstoneShutdownAccountsForEveryLog', async () => {
+    check('glowstoneShutdownStartsWithDisplaysInFlight', (await displays()) > 0)
+    const mark = s.mark()
+    await s.stop()
+    const errors = s.since(mark).filter(line => /Error occurred while disabling PaulBunyan|IllegalPluginAccessException/.test(line))
+    check('glowstoneShutdownDoesNotThrow', errors.length === 0, errors.join('\n'))
+    await s.start()
+    await reconnect()
+  }, 'glowstone')
   await midFall('kill -9 mid-fall, before any save', async () => {
     await s.kill9(); await s.start(); await reconnect()
   })

@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -229,7 +230,7 @@ public final class Feller {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             boolean started = false;
             try {
-                started = start(player, world, tree, choppedPos, before, dir, wear ? extra : 0, kind);
+                started = start(player, world, whole, tree, choppedPos, before, dir, wear ? extra : 0, kind);
             } catch (RuntimeException e) {
                 plugin.getLogger().log(Level.SEVERE, "A fall failed part-way through starting", e);
             } finally {
@@ -290,7 +291,7 @@ public final class Feller {
         return w.getBlockAt(p.x(), p.y(), p.z());
     }
 
-    private boolean start(Player player, World world, Tree tree, Pos chopped, Map<Pos, BlockData> before, Direction dir, int wear,
+    private boolean start(Player player, World world, Tree whole, Tree tree, Pos chopped, Map<Pos, BlockData> before, Direction dir, int wear,
                           com.extantape.paulbunyan.tools.AxeKind kind) {
         busy.remove(key(world, chopped));
         // The break went through, and nothing else changed the tree since. Something else may have filled the cut during
@@ -338,7 +339,7 @@ public final class Feller {
             logs.add(new Journal.Log(p, data.getAsString(), to, tipped(data, dir).getAsString()));
         }
         // A sapling only goes in when the tree was cut at the ground. A stump left behind grows back by itself (see Regrowth).
-        boolean ground = groundCut(world, tree);
+        boolean ground = !leavesStump(whole, tree.minY()) && groundCut(world, tree);
         String sproutSapling = sapling(world, tree);
         String sapling = ground ? sproutSapling : null;
         UUID id = UUID.randomUUID();
@@ -377,7 +378,7 @@ public final class Feller {
         world.playSound(Sound.sound(Key.key("block.wood.break"), Sound.Source.BLOCK, 1.2f, 0.55f), stump.x() + 0.5, stump.y() + 1, stump.z() + 0.5);
         world.playSound(Sound.sound(Key.key("block.grass.break"), Sound.Source.BLOCK, 0.8f, 0.7f), stump.x() + 0.5, stump.y() + 3, stump.z() + 0.5);
 
-        if (!ground) stumpLeft(world, tree);
+        if (!ground) stumpLeft(world, whole, tree);
         if (kind != null && kind.head() == com.extantape.paulbunyan.tools.Head.LAPIS && perks != null) perks.experience(world, stump, tree.logs().size());
         Active a = new Active(entry, world, plan, animation, leafDrops, tree.species(), sproutSapling, kind);
         active.put(id, a);
@@ -394,13 +395,25 @@ public final class Feller {
     }
 
     /** A high cut left logs standing: tell regrowth, with the top log of each trunk column that's still there. */
-    private void stumpLeft(World world, Tree tree) {
-        List<Pos> tops = new ArrayList<>();
+    private void stumpLeft(World world, Tree whole, Tree tree) {
+        Set<Pos> standing = new HashSet<>(whole.logs());
+        Set<Pos> tops = new LinkedHashSet<>();
         for (Pos p : tree.base()) {
             Pos below = p.below();
-            if (Species.ofLog(block(world, below).getType().name()) == tree.species()) tops.add(below);
+            if (standing.contains(below) || whole.minY() == tree.minY()) {
+                tops.add(below);
+            } else {
+                // The scanner also joins logs that touch at an edge or a corner.
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        Pos neighbour = below.add(dx, 0, dz);
+                        if (standing.contains(neighbour)) tops.add(neighbour);
+                    }
+                }
+            }
         }
-        regrowth.stumpLeft(world, tree.species(), tops);
+        tops.removeIf(p -> Species.ofLog(block(world, p).getType().name()) != tree.species());
+        regrowth.stumpLeft(world, tree.species(), List.copyOf(tops));
     }
 
     /** The cut was at the bottom of the trunk: nothing of the tree's own wood is left under it. */

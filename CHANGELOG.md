@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Finish in-flight trees at shutdown without starting new glowstone effects.
+- Return wedges even if the server stops during the warning before a tree falls.
+- Make saws wear one point per log and peaveys one point per roll in Survival, including tools made before this update. Creative use costs no wear, and a Creative saw only cuts one standing log unless Creative felling is enabled.
+- Find the remaining stump below a sideways bend so it can regrow in place.
+- Stop peavey rolls that would pass through or land in a claim the player cannot build in.
+
 ## 0.9.0
 
 Real felling, last part (K597): the felling wedge, crosscut saw and peavey. This finishes the felling plan.

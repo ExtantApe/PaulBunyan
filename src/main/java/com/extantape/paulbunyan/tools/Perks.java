@@ -54,6 +54,7 @@ public final class Perks {
 
     /** Glowstone: an outline round each landed log for half a minute, seen through walls, so none get lost. */
     public void glow(World world, Collection<Pos> landed) {
+        if (!plugin.isEnabled()) return;
         int n = 0;
         for (Pos p : landed) {
             if (++n > GLOW_MAX) break;

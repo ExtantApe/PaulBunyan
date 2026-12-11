@@ -23,6 +23,9 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.GameMode;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.persistence.PersistentDataType;
@@ -81,12 +84,28 @@ public final class SpecialAxes {
         item.setData(DataComponentTypes.ITEM_NAME, Component.text(t.title));
         item.setData(DataComponentTypes.LORE, ItemLore.lore(List.of(plain(t.help, NamedTextColor.GRAY))));
         item.setData(DataComponentTypes.MAX_STACK_SIZE, t.stack);
-        if (t.uses > 0) item.setData(DataComponentTypes.MAX_DAMAGE, t.uses);
+        if (t.uses > 0) {
+            item.setData(DataComponentTypes.MAX_DAMAGE, t.uses);
+            item.setData(DataComponentTypes.DAMAGE, 0);
+        }
         if (t == Tool.CROSSCUT_SAW) item.setData(DataComponentTypes.CONSUMABLE, io.papermc.paper.datacomponent.item.Consumable.consumable()
             .consumeSeconds(Saw.HOLD_SECONDS).animation(io.papermc.paper.datacomponent.item.consumable.ItemUseAnimation.BRUSH)
             .sound(Key.key("minecraft:item.axe.strip")).hasConsumeParticles(false).build());
         if (usePack) item.setData(DataComponentTypes.ITEM_MODEL, Key.key("paulbunyan:" + t.id()));
         return item;
+    }
+
+    /** Applies wear to the held tool, including tools made before the damage component was set. */
+    void wearTool(Player player, Tool tool, int uses) {
+        if (player.getGameMode() == GameMode.CREATIVE) return;
+        var inventory = player.getInventory();
+        ItemStack item = inventory.getItemInMainHand();
+        if (tool(item) != tool) return;
+        if (!item.hasData(DataComponentTypes.DAMAGE)) {
+            item.setData(DataComponentTypes.DAMAGE, 0);
+            inventory.setItemInMainHand(item);
+        }
+        player.damageItemStack(EquipmentSlot.HAND, uses);
     }
 
     @SuppressWarnings("UnstableApiUsage")

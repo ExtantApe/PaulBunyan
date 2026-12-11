@@ -90,7 +90,11 @@ public final class Protection {
 
     public boolean mayBuild(UUID uuid, Block b) {
         if (!present) return true;
-        Player player = uuid == null ? null : Bukkit.getPlayer(uuid);
+        return mayBuildAt(uuid == null ? null : Bukkit.getPlayer(uuid), b);
+    }
+
+    public boolean mayBuildAt(Player player, Block b) {
+        if (!present) return true;
         if (gp == null || player == null) return false;
         try {
             return allowBuild.invoke(gp, player, b.getLocation()) == null;

@@ -13,6 +13,7 @@ import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -159,7 +160,7 @@ public final class Saw implements Listener {
         for (Block log : logs) {
             if (!uses(p, 1)) break;
             if (p.breakBlock(log)) {
-                p.damageItemStack(EquipmentSlot.HAND, 1);
+                axes.wearTool(p, Tool.CROSSCUT_SAW, 1);
                 n++;
             }
         }
@@ -168,6 +169,10 @@ public final class Saw implements Listener {
 
     /** Fells a standing tree from the sawn log, as an axe would, wearing the saw one use per log. */
     private void fell(Player p, Block b) {
+        if (p.getGameMode() == GameMode.CREATIVE && !feller.settings().creativeFells()) {
+            p.breakBlock(b);
+            return;
+        }
         Scan s = feller.scan(b, p.getUniqueId());
         if (!s.fells()) {
             p.sendActionBar(Component.text("This won't fall: " + s.skip().text + ".", NamedTextColor.YELLOW));
@@ -182,8 +187,7 @@ public final class Saw implements Listener {
         ItemStack saw = p.getInventory().getItemInMainHand();
         Feller.Outcome o = feller.chop(p, b, saw, false);
         if (o == Feller.Outcome.FELLS) {
-            p.breakBlock(b);
-            p.damageItemStack(EquipmentSlot.HAND, logs);
+            if (p.breakBlock(b)) axes.wearTool(p, Tool.CROSSCUT_SAW, logs);
         } else if (o == Feller.Outcome.PROTECTED) {
             p.sendActionBar(Component.text("Part of this tree is in a claim you can't build in.", NamedTextColor.YELLOW));
         }
@@ -193,7 +197,8 @@ public final class Saw implements Listener {
     private boolean uses(Player p, int n) {
         ItemStack saw = p.getInventory().getItemInMainHand();
         if (axes.tool(saw) != Tool.CROSSCUT_SAW) return false;
+        if (p.getGameMode() == GameMode.CREATIVE) return true;
         Integer max = saw.getData(DataComponentTypes.MAX_DAMAGE);
-        return max == null || max - saw.getDataOrDefault(DataComponentTypes.DAMAGE, 0) > n;
+        return max == null || max - saw.getDataOrDefault(DataComponentTypes.DAMAGE, 0) >= n;
     }
 }
