@@ -1,5 +1,8 @@
 package com.extantape.paulbunyan.hook;
 
+import com.extantape.paulbunyan.Feller;
+import com.extantape.paulbunyan.tools.Peavey;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventPriority;
@@ -149,6 +152,54 @@ class ProtectionTest {
         guard("Waycave", "yes", seen);
         assertFalse(new Protection(stub(Plugin.class, true), log, List.of("Waycave")).mayBreak(player, block));
         assertTrue(seen.isEmpty(), "a GriefPrevention no needs no second opinion");
+    }
+
+    @Test void peaveyRefusesToDropThroughProtectedBlocks() throws Exception {
+        World world = (World) Proxy.newProxyInstance(World.class.getClassLoader(), new Class<?>[] {World.class},
+            (proxy, method, args) -> {
+                if (method.getName().equals("getNearbyEntities")) return List.of();
+                throw new AssertionError(method);
+            });
+        Block[] column = new Block[4];
+        for (int i = 0; i < column.length; i++) column[i] = rollBlock(world, column, i);
+        Block source = rollBlock(world, column, 4);
+        RegisteredListener guard = new RegisteredListener(new Listener() {}, (listener, event) -> {
+            BlockBreakEvent test = (BlockBreakEvent) event;
+            if (test.getBlock() == column[2]) test.setCancelled(true);
+        }, EventPriority.HIGHEST, named("Waycave", true), false);
+        BlockBreakEvent.getHandlerList().register(guard);
+        registered.add(guard);
+        Protection protection = new Protection(null, log, List.of("Waycave"));
+        Feller feller = new Feller(null, null, null, null, protection, null, null, null);
+        Peavey peavey = new Peavey(null, null, feller);
+        var checkRoll = Peavey.class.getDeclaredMethod("checkRoll", Player.class, List.class, int.class, int.class);
+        checkRoll.setAccessible(true);
+
+        assertTrue(protection.mayBreak(player, column[3]));
+        assertTrue(protection.mayBreak(player, column[1]));
+        assertFalse(protection.mayBreak(player, column[2]));
+        var result = checkRoll.invoke(peavey, player, List.of(source), 1, 0);
+        var obstruction = result.getClass().getDeclaredMethod("obstruction");
+        obstruction.setAccessible(true);
+        assertEquals("That's in a claim or a protected spot.", obstruction.invoke(result));
+
+        BlockBreakEvent.getHandlerList().unregister(guard);
+        result = checkRoll.invoke(peavey, player, List.of(source), 1, 0);
+        assertNull(obstruction.invoke(result), "the same drop is allowed without the guard");
+    }
+
+    private static Block rollBlock(World world, Block[] column, int level) {
+        return (Block) Proxy.newProxyInstance(Block.class.getClassLoader(), new Class<?>[] {Block.class},
+            (proxy, method, args) -> switch (method.getName()) {
+                case "getX" -> level == 4 ? 0 : 1;
+                case "getZ" -> 0;
+                case "getY" -> 62 + Math.min(level, 3);
+                case "getWorld" -> world;
+                case "isReplaceable" -> level > 0 && level < 4;
+                case "isLiquid" -> false;
+                case "getRelative" -> column[Math.min(level, 3) + (int) args[1]];
+                default -> throw new AssertionError(method);
+            });
     }
 
     @Test void aGuardThatSaysNoToBuildingStopsALanding() {

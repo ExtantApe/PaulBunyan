@@ -25,6 +25,21 @@ class AboveCutTest {
         assertTrue(Feller.leavesStump(whole, 67));
     }
 
+    @Test void cuttingABentTrunkKeepsEveryLogBelowTheCut() {
+        List<Pos> stump = List.of(new Pos(0, 64, 0), new Pos(0, 65, 0), new Pos(1, 66, 0));
+        Pos cut = new Pos(2, 67, 0);
+        List<Pos> crown = List.of(cut, new Pos(2, 68, 0), new Pos(1, 69, 0), new Pos(0, 69, 0));
+        List<Pos> logs = new ArrayList<>(stump);
+        logs.addAll(crown);
+        Tree whole = new Tree(Species.OAK, logs, List.of(), List.of(stump.getFirst()), 64, 0);
+
+        Tree falling = Feller.aboveCut(whole, cut.y());
+        assertEquals(crown, falling.logs());
+        assertEquals(List.of(cut), falling.base());
+        assertEquals(stump, logs.stream().filter(log -> !falling.logs().contains(log)).toList());
+        assertTrue(Feller.leavesStump(whole, cut.y()));
+    }
+
     @Test void choppingAtTheGroundFellsTheWholeTree() {
         List<Pos> logs = List.of(new Pos(0, 64, 0), new Pos(0, 65, 0));
         Tree whole = new Tree(Species.OAK, logs, List.of(), List.of(new Pos(0, 64, 0)), 64, 0);
