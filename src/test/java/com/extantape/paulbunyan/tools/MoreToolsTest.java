@@ -3,15 +3,67 @@ package com.extantape.paulbunyan.tools;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.extantape.paulbunyan.fall.Direction;
+import com.extantape.paulbunyan.tree.Pos;
+import com.extantape.paulbunyan.tree.Species;
+import com.extantape.paulbunyan.tree.Tree;
 import java.io.ByteArrayInputStream;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.bukkit.block.BlockFace;
+import org.bukkit.World;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
 
 class MoreToolsTest {
+    @Test
+    @SuppressWarnings("unchecked")
+    void wedgeTakenDuringWarningIsStillTrackedForShutdown() throws Exception {
+        UUID worldId = UUID.randomUUID();
+        World world = (World) Proxy.newProxyInstance(
+            getClass().getClassLoader(), new Class<?>[] {World.class}, (proxy, method, args) -> switch (method.getName()) {
+                case "getUID" -> worldId;
+                case "equals" -> proxy == args[0];
+                default -> throw new AssertionError(method);
+            });
+        ItemDisplay display = (ItemDisplay) Proxy.newProxyInstance(
+            getClass().getClassLoader(), new Class<?>[] {ItemDisplay.class}, (proxy, method, args) -> {
+                if (method.getName().equals("remove")) return null;
+                throw new AssertionError(method);
+            });
+        Wedges wedges = new Wedges(null, null);
+        Pos base = new Pos(0, 64, 0);
+        Wedges.Set wedge = new Wedges.Set(world, base, BlockFace.WEST, Tool.SMALL_WEDGE, UUID.randomUUID(), display, 0);
+        var setField = Wedges.class.getDeclaredField("set");
+        setField.setAccessible(true);
+        ((Map<String, Wedges.Set>) setField.get(wedges)).put(worldId + ":" + base, wedge);
+        Tree tree = new Tree(Species.OAK, List.of(base, base.above()), List.of(), List.of(base), base.y(), 0);
+
+        assertEquals(Direction.EAST, wedges.take(world, tree, new ArrayList<>()));
+        assertEquals(1, wedges.count(), "shutdown still owes the player this wedge");
+    }
+
+    @Test
+    void glowstoneLandingDuringDisableDoesNotStartAGlow() {
+        Plugin disabled = (Plugin) Proxy.newProxyInstance(
+            getClass().getClassLoader(), new Class<?>[] {Plugin.class}, (proxy, method, args) -> {
+                if (method.getName().equals("isEnabled")) return false;
+                throw new AssertionError(method);
+            });
+        World world = (World) Proxy.newProxyInstance(
+            getClass().getClassLoader(), new Class<?>[] {World.class}, (proxy, method, args) -> {
+                throw new AssertionError("A landing during disable tried to create a glow: " + method.getName());
+            });
+        new Perks(disabled).glow(world, List.of(new Pos(0, 64, 0)));
+    }
+
     @Test
     void aTreeFallsStraightAwayFromItsWedge() {
         assertEquals(Direction.EAST, Wedges.away(BlockFace.WEST));

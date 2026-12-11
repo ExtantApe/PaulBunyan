@@ -120,6 +120,11 @@ async function settledAccount(p, name, bots = [me]) {
   return JSON.parse(last)
 }
 async function displays() { return s.count('@e[type=block_display]') }
+async function heldDamage() {
+  const item = (await s.ask('data get entity Chopper SelectedItem', 400)).join(' ')
+  if (!item.includes('minecraft:trial_key')) return NaN
+  return Number(item.match(/"?minecraft:damage"?: (\d+)/)?.[1] ?? 0)
+}
 
 /** Grows a tree with /place feature and checks the plugin agrees it's natural. */
 async function grow(p, feature, log, { at = [p.X, Y, p.Z], before } = {}) {
@@ -665,7 +670,7 @@ if (want('moretools')) {
   }
 
   // Saw, alone: hold right-click on a fallen log and its section goes.
-  {
+  for (const mode of ['survival', 'creative']) {
     const p = await plot()
     const g = await fellBirch(p, 'saw alone')
     if (g) {
@@ -675,6 +680,8 @@ if (want('moretools')) {
       await waitFall()
       const before = lyingEast(bx, by, p.Z).length
       await giveTool(me, 'Chopper', 'crosscut_saw')
+      await s.ask(`gamemode ${mode} Chopper`)
+      const damageBefore = await heldDamage()
       await aim('Chopper', bx - 0.5, by, p.Z + 0.5, new Vec3(bx + 3, by, p.Z))
       me.activateItem()
       await sleep(Math.round(3.6 * 1000))
@@ -682,8 +689,10 @@ if (want('moretools')) {
       await sleep(800)
       const cut = before - lyingEast(bx, by, p.Z).length
       check('saw alone: three seconds sawing cuts through a section of two to five logs', cut >= 2 && cut <= 5, `${cut} of ${before} cut`)
-      check('saw alone: the saw is still in hand, worn', me.heldItem?.name === 'trial_key')
+      check(`saw wear in ${mode}: one use per cut log in survival and zero in Creative`,
+        cut >= 2 && cut <= 5 && (await heldDamage()) - damageBefore === (mode === 'creative' ? 0 : cut))
     }
+    await s.ask('gamemode survival Chopper')
     await release(p)
   }
   // Saw, alone, on a standing tree: sawing twice fells it.
@@ -693,6 +702,7 @@ if (want('moretools')) {
     if (g) {
       const bx = g.base.position.x, by = g.base.position.y
       await giveTool(me, 'Chopper', 'crosscut_saw')
+      const damageBefore = await heldDamage()
       await aim('Chopper', bx - 1.5, by, p.Z + 0.5, new Vec3(bx, by, p.Z))
       for (let i = 0; i < 2; i++) {
         me.activateItem()
@@ -703,6 +713,7 @@ if (want('moretools')) {
       await waitFall()
       const down = blocksNear(me, 'birch_log', p.c, 30).filter(v => v.y === by && v.x !== bx).length
       check('saw a standing tree: sawing twice fells it', down >= g.t.logs - 2, `${down} logs lying`)
+      check('standing saw wear: one use per log', down >= g.t.logs - 2 && (await heldDamage()) - damageBefore === g.t.logs)
     }
     await release(p)
   }
@@ -736,7 +747,7 @@ if (want('moretools')) {
   }
 
   // Peavey: pushed from the north, a section rolls one block south. The bots can only use a block where they can move.
-  if (PHYSICS) {
+  for (const mode of PHYSICS ? ['survival', 'creative'] : []) {
     const p = await plot()
     const g = await fellBirch(p, 'peavey')
     if (g) {
@@ -746,12 +757,18 @@ if (want('moretools')) {
       await waitFall()
       const before = lyingEast(bx, by, p.Z).map(v => v.x)
       await giveTool(me, 'Chopper', 'peavey')
+      await s.ask(`gamemode ${mode} Chopper`)
+      const damageBefore = await heldDamage()
       await aim('Chopper', bx + 3.5, by, p.Z - 1.5, new Vec3(bx + 3, by, p.Z))
       await me.activateBlock(me.blockAt(new Vec3(bx + 3, by, p.Z)), new Vec3(0, 0, -1)).catch(e => e)
       await sleep(800)
       const rolled = blocksNear(me, 'birch_log', p.c, 30).filter(v => v.y === by && v.z === p.Z + 1).map(v => v.x)
-      check('peavey: the section rolls one block south, away from the bot', rolled.length >= 2 && rolled.length <= 5 && rolled.includes(bx + 3), `rolled ${rolled.join(',')} of ${before.join(',')}`)
+      const moved = rolled.length >= 2 && rolled.length <= 5 && rolled.includes(bx + 3)
+      check('peavey: the section rolls one block south, away from the bot', moved, `rolled ${rolled.join(',')} of ${before.join(',')}`)
+      check(`peavey wear in ${mode}: one use in survival and zero in Creative`,
+        moved && (await heldDamage()) - damageBefore === (mode === 'creative' ? 0 : 1))
     }
+    await s.ask('gamemode survival Chopper')
     await release(p)
   }
 
@@ -966,6 +983,25 @@ if (want('felling')) {
   me.on('soundEffectHeard', (name, pos) => noted(name, pos))
   me.on('hardcodedSoundEffectHeard', (id, cat, pos) => noted(id, pos))
   {
+    const p = await plot()
+    const stump = [p.c, p.c.offset(0, 1, 0), p.c.offset(1, 2, 0)]
+    const cut = p.c.offset(1, 3, 0)
+    const crown = [cut, p.c.offset(2, 4, 0), p.c.offset(2, 5, 0)]
+    for (const at of [...stump, ...crown])
+      await s.ask(`setblock ${at.x} ${at.y} ${at.z} minecraft:oak_log`, 200)
+    await s.ask(`fill ${p.X + 1} ${Y + 5} ${p.Z - 2} ${p.X + 4} ${Y + 6} ${p.Z + 2} minecraft:oak_leaves[persistent=false,distance=1] keep`, 400)
+    const tree = await s.treeCheck(cut.x, cut.y, cut.z)
+    check('bent stump: all six logs are recognized as one natural tree', tree.falls && tree.logs === 6, JSON.stringify(tree))
+    await axe()
+    await chop(me, me.blockAt(cut))
+    await waitFall()
+    check('bent stump: all logs below the cut stay and all original crown positions clear',
+      stump.every(at => me.blockAt(at)?.name === 'oak_log') &&
+      crown.every(at => me.blockAt(at)?.name !== 'oak_log') &&
+      blocksNear(me, 'oak_sapling', p.c, 8).length === 0)
+    await release(p)
+  }
+  {
     // 1. a chop above the base leaves a standing stump, and plants nothing
     const p = await plot()
     const g = await grow(p, 'oak', 'oak_log')
@@ -1150,12 +1186,12 @@ if (want('prism')) {
 }
 
 // ---------- mid-fall ----------
-async function midFall(label, interrupt) {
+async function midFall(label, interrupt, equip = axe) {
   await config({ 'fall-ticks': 160 })
   const p = await plot()
   const g = await grow(p, 'jungle_tree', 'jungle_log')
   await s.ask('save-all flush', 1500)
-  await axe()
+  await equip()
   await chop(me, g.base)
   await sleep(1500)
   await interrupt(p)
@@ -1184,7 +1220,21 @@ if (want('midfall')) {
     await sleep(9000)
   })
   await midFall('server stopped mid-fall', async () => {
+    check('server stopped mid-fall: blocks really are in flight', (await displays()) > 0)
     await s.stop(); await s.start(); await reconnect()
+  })
+  await midFall('glowstone shutdown keeps every log', async () => {
+    check('glowstone shutdown: blocks really are in flight', (await displays()) > 0)
+    const mark = s.mark()
+    await s.stop()
+    check('glowstone shutdown: stops cleanly', s.proc.exitCode === 0 &&
+      !s.since(mark).some(line => /Error occurred while disabling PaulBunyan|IllegalPluginAccessException/.test(line)))
+    await s.start(); await reconnect()
+  }, async () => {
+    await s.ask('paulbunyan give Chopper oak glowstone', 400)
+    const tool = me.inventory.items().find(item => item.name === 'iron_axe')
+    if (!tool) throw new Error('Expected a glowstone axe')
+    await me.equip(tool, 'hand')
   })
   await midFall('kill -9 mid-fall, before any save', async () => {
     await s.kill9(); await s.start(); await reconnect()
@@ -1193,6 +1243,32 @@ if (want('midfall')) {
     await s.ask('save-all flush', 2500); await s.kill9(); await s.start(); await reconnect()
   })
   check('the fall journal is replayed after a kill -9', s.all.some(l => /Finishing a fall the server stopped during/.test(l)))
+}
+
+if (PHYSICS && want('wedgeshutdown')) {
+  section('Shutdown during the warning returns the pending wedge')
+  await config({ 'warning-ticks': 60 })
+  const p = await plot()
+  const g = await grow(p, 'birch', 'birch_log')
+  if (!g.ok || !g.t.falls) throw new Error('Expected a natural birch for the wedge test')
+  const marker = g.base.position.offset(0, 1, 0)
+  await s.ask('paulbunyan give Chopper tool small_wedge', 400)
+  const tool = me.inventory.items().find(item => item.name === 'trial_key')
+  if (!tool) throw new Error('Expected a small wedge')
+  await me.equip(tool, 'hand')
+  await me.activateBlock(me.blockAt(marker), new Vec3(-1, 0, 0))
+  if (!await until(() => !inv(me).trial_key)) throw new Error('The wedge was not set')
+  check('pending wedge: the marker is visible before the cut', (await s.count('@e[type=item_display]')) === 1)
+  await axe()
+  await chop(me, g.base)
+  check('pending wedge: tree still stands during the warning', me.blockAt(marker)?.name === 'birch_log')
+  check('pending wedge: the wedge has been taken into the fall', (await s.count('@e[type=item_display]')) === 0 && !inv(me).trial_key)
+  await s.stop(); await s.start(); await reconnect()
+  await s.ask(`tp Chopper ${p.X - 1.5} ${Y} ${p.Z + 0.5}`, 800)
+  const returned = await until(() => (inv(me).trial_key ?? 0) + (itemsNear(me, p.c, 10).trial_key ?? 0) === 1)
+  check('shutdown during the warning returns the pending wedge', returned)
+  await config()
+  await release(p)
 }
 
 // ---------- load ----------

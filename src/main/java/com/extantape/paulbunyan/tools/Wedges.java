@@ -5,6 +5,7 @@ import com.extantape.paulbunyan.fall.Direction;
 import com.extantape.paulbunyan.tree.Pos;
 import com.extantape.paulbunyan.tree.Scan;
 import com.extantape.paulbunyan.tree.Tree;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,7 @@ public final class Wedges implements Listener {
     private final SpecialAxes axes;
     private Feller feller;
     private final Map<String, Set> set = new HashMap<>();
+    private final List<Set> pending = new ArrayList<>();
 
     /** A wedge in a trunk: the log it's in, the side it's on, and who set it. */
     record Set(World world, Pos log, BlockFace face, Tool tool, UUID owner, ItemDisplay display, long at) {}
@@ -146,7 +148,8 @@ public final class Wedges implements Listener {
         for (Set w : List.copyOf(set.values())) {
             if (!w.world().equals(world) || !tree.logs().contains(w.log())) continue;
             remove(w);
-            afterFall.add(() -> giveBack(w));
+            pending.add(w);
+            afterFall.add(() -> returnPending(w));
             return away(w.face());
         }
         return null;
@@ -176,6 +179,11 @@ public final class Wedges implements Listener {
             remove(w);
             giveBack(w);
         }
+        for (Set w : List.copyOf(pending)) returnPending(w);
+    }
+
+    private void returnPending(Set wedge) {
+        if (pending.remove(wedge)) giveBack(wedge);
     }
 
     private void remove(Set w) {
@@ -194,7 +202,7 @@ public final class Wedges implements Listener {
     }
 
     public int count() {
-        return set.size();
+        return set.size() + pending.size();
     }
 
     private static Pos pos(Block b) {

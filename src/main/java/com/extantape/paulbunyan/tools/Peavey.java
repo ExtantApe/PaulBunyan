@@ -74,31 +74,37 @@ public final class Peavey implements Listener {
             return;
         }
         List<Block> section = Bucking.section(b, fallen, 5);
-        String why = blocked(p, section, d[0], d[1]);
-        if (why != null) {
-            p.sendActionBar(Component.text(why, NamedTextColor.YELLOW));
+        Roll roll = checkRoll(p, section, d[0], d[1]);
+        if (roll.obstruction() != null) {
+            p.sendActionBar(Component.text(roll.obstruction(), NamedTextColor.YELLOW));
             return;
         }
-        int drop = dropAfter(section, d[0], d[1]);
-        if (drop > MAX_DROP) {
-            p.sendActionBar(Component.text("It would roll off a drop.", NamedTextColor.YELLOW));
-            return;
-        }
-        move(p, section, d[0], -drop, d[1]);
+        move(p, section, d[0], -roll.drop(), d[1]);
         p.damageItemStack(EquipmentSlot.HAND, 1);
         Block first = section.getFirst();
         p.getWorld().playSound(Sound.sound(Key.key("block.wood.place"), Sound.Source.BLOCK, 1f, 0.6f), first.getX() + 0.5, first.getY() + 0.5, first.getZ() + 0.5);
     }
 
-    /** Why the section can't roll that way, or null if it can. */
-    private String blocked(Player p, List<Block> section, int dx, int dz) {
-        for (Block b : section) {
-            Block to = b.getRelative(dx, 0, dz);
-            if (!to.isReplaceable() || to.isLiquid()) return "Something's in the way.";
-            if (!feller.protection().mayBreak(p, b) || !feller.protection().mayBreak(p, to)) return "That's in a claim or a protected spot.";
-            for (var e : to.getWorld().getNearbyEntities(BoundingBox.of(to), e -> e instanceof LivingEntity)) return "Someone's in the way.";
+    private record Roll(int drop, String obstruction) {}
+
+    private Roll checkRoll(Player p, List<Block> section, int dx, int dz) {
+        var protection = feller.protection();
+        String protectedSpot = "That's in a claim or a protected spot.";
+        for (Block source : section) {
+            if (!protection.mayBreak(p, source)) return new Roll(0, protectedSpot);
         }
-        return null;
+        int drop = dropAfter(section, dx, dz);
+        for (int step = 0; step <= Math.min(drop, MAX_DROP); step++) {
+            for (Block source : section) {
+                Block to = source.getRelative(dx, -step, dz);
+                if (!to.isReplaceable() || to.isLiquid()) return new Roll(0, "Something's in the way.");
+                if (!protection.mayBreak(p, to) || !protection.mayBuildAs(p, to)) return new Roll(0, protectedSpot);
+                if (!to.getWorld().getNearbyEntities(BoundingBox.of(to), e -> e instanceof LivingEntity).isEmpty())
+                    return new Roll(0, "Someone's in the way.");
+            }
+        }
+        if (drop > MAX_DROP) return new Roll(0, "It would roll off a drop.");
+        return new Roll(drop, null);
     }
 
     /** How far the section drops once it has rolled: until any of its logs rests on something. */

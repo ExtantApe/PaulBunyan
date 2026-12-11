@@ -125,7 +125,7 @@ public final class Protection {
     }
 
     /** May this player put a block here (where a falling log lands)? */
-    boolean mayBuildAs(Player player, Block b) {
+    public boolean mayBuildAs(Player player, Block b) {
         if (present) {
             if (gp == null || player == null) return false;
             try {
