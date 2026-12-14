@@ -52,4 +52,5 @@ tasks.test {
 tasks.jar {
     archiveBaseName.set("PaulBunyan")
     from("LICENSE")
+    from("NOTICE")
 }
