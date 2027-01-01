@@ -114,7 +114,7 @@ public final class Wedges implements Listener {
         int across = 0;
         for (Pos l : tree.logs()) if (l.y() == b.getY()) across++;
         if (!fits(t, across)) {
-            p.sendActionBar(Component.text(t == Tool.SMALL_WEDGE ? "This trunk is too thick for a small wedge. Use a large one." : "A large wedge is for 2x2 trunks. Use a small one here.", NamedTextColor.YELLOW));
+            p.sendActionBar(Component.text(t == Tool.SMALL_WEDGE ? "Too thick. Use a large wedge." : "Use a small wedge here.", NamedTextColor.YELLOW));
             return;
         }
         if (!feller.protection().mayBreak(p, b)) {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Shorter player messages: the claim refusal, both wrong-wedge lines and the standing-log line each fit one action bar line now. Unit tests pass; the bot suite wasn't run and nothing was seen in a real game client.
 - A tree still in the air when the server stops can land without starting the glowstone axe's glow effect. (K1169)
 - A wedge already taken out of a cut is returned if the server stops during the warning. (K1169)
 - The peavey checks protection along the full drop of a rolled log, including where it lands. (K1169)

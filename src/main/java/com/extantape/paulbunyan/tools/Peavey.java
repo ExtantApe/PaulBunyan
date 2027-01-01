@@ -70,7 +70,7 @@ public final class Peavey implements Listener {
         last.put(p.getUniqueId(), now);
         int[] d = roll(Bucking.axis(b), b.getX() + 0.5, b.getZ() + 0.5, p.getLocation().getX(), p.getLocation().getZ());
         if (d == null) {
-            p.sendActionBar(Component.text("This log is standing on end. Only a log lying down rolls.", NamedTextColor.YELLOW));
+            p.sendActionBar(Component.text("Only lying logs roll.", NamedTextColor.YELLOW));
             return;
         }
         List<Block> section = Bucking.section(b, fallen, 5);
